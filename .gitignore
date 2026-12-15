@@ -1,0 +1,23 @@
+# Environment & Secrets
+.env
+.env.*
+!.env.example
+application-local.properties
+application-prod.properties
+*.pem
+*.key
+*.jks
+*.p12
+
+# Build & IDE
+target/
+build/
+out/
+.idea/
+*.iml
+.vscode/
+
+# Logs & OS
+*.log
+.DS_Store
+Thumbs.db
