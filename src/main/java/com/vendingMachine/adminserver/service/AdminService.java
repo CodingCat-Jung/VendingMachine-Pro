@@ -111,15 +111,20 @@ public class AdminService {
     }
 
     // 화폐 업데이트 메서드
+    @Transactional
     public String updateCoinQuantity(int denomination, int quantity) {
-        if (quantity <= 0) {
+        if (quantity <= 0 || quantity > 100000) {
             return "유효하지 않은 수량입니다.";
         }
 
         Coin existingCoin = coinRepository.findById(denomination).orElse(null);
 
         if (existingCoin != null) {
-            existingCoin.setQuantity(existingCoin.getQuantity() + quantity);
+            try {
+                existingCoin.setQuantity(Math.addExact(existingCoin.getQuantity(), quantity));
+            } catch (ArithmeticException e) {
+                return "화폐 수량 상한을 초과했습니다.";
+            }
             coinRepository.save(existingCoin);
             return denomination + "원 화폐 수량이 " + quantity + "개 추가되었습니다.";
         }
@@ -129,15 +134,20 @@ public class AdminService {
 
 
     // 재고 업데이트 메서드
+    @Transactional
     public String updateInventoryQuantity(String name, int quantity) {
-        if (quantity <= 0) {
+        if (quantity <= 0 || quantity > 10000) {
             return "유효하지 않은 수량입니다.";
         }
 
         Inventory existingInventory = inventoryRepository.findByName(name);
 
         if (existingInventory != null) {
-            existingInventory.setQuantity(existingInventory.getQuantity() + quantity);
+            try {
+                existingInventory.setQuantity(Math.addExact(existingInventory.getQuantity(), quantity));
+            } catch (ArithmeticException e) {
+                return "재고 수량 상한을 초과했습니다.";
+            }
             inventoryRepository.save(existingInventory);
             return "재고가 성공적으로 추가되었습니다.";
         }

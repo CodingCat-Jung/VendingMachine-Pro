@@ -12,8 +12,9 @@ public class SecurityConfig {
     public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
         http
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers("/admin").authenticated()
-                        .anyRequest().permitAll()
+                        .requestMatchers("/login", "/css/**", "/error").permitAll()
+                        .requestMatchers("/admin/**").authenticated()
+                        .anyRequest().authenticated()
                 )
                 .formLogin(form -> form
                         .loginPage("/login")                  // 커스텀 로그인 페이지

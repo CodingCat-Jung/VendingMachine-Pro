@@ -66,7 +66,12 @@
 </head>
 <body>
 
-<h1>관리자 페이지</h1>
+<div style="display:flex; justify-content:space-between; align-items:center;">
+    <h1>관리자 페이지</h1>
+    <form th:action="@{/logout}" method="post" style="margin:0;">
+        <button type="submit">로그아웃</button>
+    </form>
+</div>
 
 <!-- 알림 메시지 -->
 <div th:if="${message}" class="alert" th:classappend="${messageType == 'success' ? 'alert-success' : 'alert-error'}">
