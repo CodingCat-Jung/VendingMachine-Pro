@@ -5,6 +5,8 @@ import javax.swing.*;
 import java.awt.*;
 import java.util.*;
 import java.io.*;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 
@@ -115,7 +117,7 @@ public class VendingMachine extends JFrame {
         adminBtn.addActionListener(e -> {
             JPasswordField pwd = new JPasswordField();
             int result = JOptionPane.showConfirmDialog(this, pwd, "비밀번호 입력", JOptionPane.OK_CANCEL_OPTION);
-            if (result == JOptionPane.OK_OPTION && new String(pwd.getPassword()).equals("<REDACTED_ADMIN_PASSWORD>")) {
+            if (result == JOptionPane.OK_OPTION && verifyAdminPassword(pwd.getPassword())) {
                 this.setVisible(false);                // 사용자 창 숨김
                 disableUserControls();                 // 사용자 기능 비활성화
                 // 관리자 메뉴 스레드 실행
@@ -123,7 +125,7 @@ public class VendingMachine extends JFrame {
                     new Adminmenu();
                     enableUserControls(); // 관리자 메뉴가 종료되면 사용자 기능을 활성화
                 });
-            } else {
+            } else if (result == JOptionPane.OK_OPTION) {
                 JOptionPane.showMessageDialog(this, "비밀번호 불일치");
             }
         });
@@ -138,6 +140,21 @@ public class VendingMachine extends JFrame {
         setVisible(true);
     }
 
+    private boolean verifyAdminPassword(char[] inputChars) {
+        try {
+            String expected = System.getenv("VENDING_ADMIN_PASSWORD");
+            if (expected == null || expected.isEmpty()) {
+                JOptionPane.showMessageDialog(this, "환경변수 VENDING_ADMIN_PASSWORD가 설정되지 않았습니다.");
+                return false;
+            }
+            byte[] inputBytes = new String(inputChars).getBytes(StandardCharsets.UTF_8);
+            byte[] expectedBytes = expected.getBytes(StandardCharsets.UTF_8);
+            return MessageDigest.isEqual(inputBytes, expectedBytes);
+        } finally {
+            Arrays.fill(inputChars, '\0');
+        }
+    }
+
     private synchronized void openAdminMenuThread() {
         if (isAdminActive) {
             JOptionPane.showMessageDialog(this, "이미 관리자 메뉴가 열려 있습니다.");
@@ -145,14 +162,14 @@ public class VendingMachine extends JFrame {
         }
         JPasswordField pwd = new JPasswordField();
         int result = JOptionPane.showConfirmDialog(this, pwd, "비밀번호 입력", JOptionPane.OK_CANCEL_OPTION);
-        if (result == JOptionPane.OK_OPTION && new String(pwd.getPassword()).equals("<REDACTED_ADMIN_PASSWORD>")) {
+        if (result == JOptionPane.OK_OPTION && verifyAdminPassword(pwd.getPassword())) {
             isAdminActive = true;
             new Thread(() -> {
                 new Adminmenu();
                 isAdminActive = false;
                 SwingUtilities.invokeLater(() -> enableUserControls()); // 관리자 메뉴 종료 후 사용자 기능 활성화
             }).start();
-        } else {
+        } else if (result == JOptionPane.OK_OPTION) {
             JOptionPane.showMessageDialog(this, "비밀번호 불일치");
         }
     }
@@ -384,21 +401,28 @@ class SaleThread extends Thread {
         // DB에 저장할 때는 id를 기반으로 저장
         Adminmenu.logSale(inventory.getId(), inventory.getName(), inventory.getPrice());
 
-        // 🔒 AES 암호화 + 소켓 전송
+        // AES-GCM 암호화 + 소켓 전송 (JSON 특수문자 이스케이프 적용)
         String timestamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"));
+        String safeName = escapeJson(inventory.getName());
         String plainJson = String.format("{\"type\":\"sale\",\"beverage\":\"%s\",\"price\":%d,\"time\":\"%s\"}",
-                inventory.getName(), inventory.getPrice(), timestamp);
-
-        System.out.println("✅ 암호화 전 JSON: " + plainJson);
+                safeName, inventory.getPrice(), timestamp);
 
         try {
-            String encryptedJson = AESUtil.encrypt(plainJson); // 암호화
-            System.out.println("📤 암호화된 Base64: " + encryptedJson);
-            ClientSocketSender.sendData(encryptedJson);        // 소켓 전송
+            String encryptedJson = AESUtil.encrypt(plainJson);
+            ClientSocketSender.sendData(encryptedJson);
         } catch (Exception e) {
-            e.printStackTrace();
-            System.err.println("[소켓 전송 실패] 판매 데이터 전송 중 오류 발생");
+            System.err.println("[소켓 전송 실패] 판매 데이터 전송 중 오류 발생: " + e.getMessage());
         }
+    }
+
+    private static String escapeJson(String value) {
+        if (value == null) return "";
+        return value
+                .replace("\\", "\\\\")
+                .replace("\"", "\\\"")
+                .replace("\n", "\\n")
+                .replace("\r", "\\r")
+                .replace("\t", "\\t");
     }
 }
 

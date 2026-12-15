@@ -1,4 +1,27 @@
+### Environment & Secrets ###
+.env
+.env.*
+!.env.example
+*.properties
+*.pem
+*.key
+*.jks
+*.p12
+
+### Runtime Logs & Sales Data ###
+*.log
+data.txt
+Quantity.txt
+daily.txt
+month.txt
+beverage daily sales.txt
+beverage month sales.txt
+
 ### IntelliJ IDEA ###
+.idea/
+*.iml
+*.iws
+*.ipr
 out/
 !**/src/main/**/out/
 !**/src/test/**/out/
@@ -22,8 +45,7 @@ bin/
 /nbdist/
 /.nb-gradle/
 
-### VS Code ###
+### VS Code & OS ###
 .vscode/
-
-### Mac OS ###
 .DS_Store
+Thumbs.db

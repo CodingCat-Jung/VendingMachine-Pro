@@ -9,10 +9,18 @@ import java.util.Collections;
 
 
 public class DBManager {
-    private static final String URL = "jdbc:mysql://localhost:3306/vending_machine?serverTimezone=Asia/Seoul&useSSL=false&allowPublicKeyRetrieval=true";
+    private static final String URL = System.getenv().getOrDefault(
+            "VENDING_DB_URL",
+            "jdbc:mysql://localhost:3306/vending_machine?serverTimezone=Asia/Seoul&sslMode=REQUIRED"
+    );
+    private static final String USER = System.getenv().getOrDefault("VENDING_DB_USER", "vending_app");
+    private static final String PASSWORD = System.getenv("VENDING_DB_PASSWORD");
 
-    private static final String USER = "root";
-    private static final String PASSWORD = "REDACTED_PASSWORD";
+    private static void ensureCredentialsConfigured() {
+        if (PASSWORD == null || PASSWORD.isEmpty()) {
+            throw new IllegalStateException("환경변수 VENDING_DB_PASSWORD가 설정되지 않았습니다.");
+        }
+    }
 
     // 1. 판매 기록 INSERT
     public static void insertSale(long inventoryId, String beverageName, int price) {
@@ -36,7 +44,7 @@ public class DBManager {
     // 2. 판매 이력 SELECT
     public static ResultSet getSales() {
         try {
-            Connection conn = DriverManager.getConnection(URL, USER, PASSWORD);
+            Connection conn = getConnection();
             Statement stmt = conn.createStatement();
             return stmt.executeQuery("SELECT * FROM sales ORDER BY timestamp DESC");
         } catch (SQLException e) {
@@ -48,7 +56,7 @@ public class DBManager {
     public static void insertCollectHistory(int denomination, int amount) {
         String sql = "INSERT INTO collect_history (denomination, amount) VALUES (?, ?)";
 
-        try (Connection conn = DriverManager.getConnection(URL, USER, PASSWORD);
+        try (Connection conn = getConnection();
              PreparedStatement pstmt = conn.prepareStatement(sql)) {
             pstmt.setInt(1, denomination);
             pstmt.setInt(2, amount);
@@ -64,7 +72,7 @@ public class DBManager {
         String sql = "SELECT denomination, amount, collected_at FROM collect_history ORDER BY collected_at DESC";
 
         try {
-            Connection conn = DriverManager.getConnection(URL, USER, PASSWORD);
+            Connection conn = getConnection();
             Statement stmt = conn.createStatement();
             return stmt.executeQuery(sql);
         } catch (SQLException e) {
@@ -75,7 +83,8 @@ public class DBManager {
 
     public static void updateInventoryQuantity(String beverageName, int quantity) {
         String sql = "UPDATE inventory SET quantity = ? WHERE beverage_name = ?";
-        try (PreparedStatement pstmt = getConnection().prepareStatement(sql)) {
+        try (Connection conn = getConnection();
+             PreparedStatement pstmt = conn.prepareStatement(sql)) {
             pstmt.setInt(1, quantity);
             pstmt.setString(2, beverageName);
             pstmt.executeUpdate();
@@ -84,13 +93,9 @@ public class DBManager {
         }
     }
 
-    public static Connection getConnection() {
-        try {
-            return DriverManager.getConnection(URL, USER, PASSWORD);
-        } catch (SQLException e) {
-            e.printStackTrace();
-            return null;
-        }
+    public static Connection getConnection() throws SQLException {
+        ensureCredentialsConfigured();
+        return DriverManager.getConnection(URL, USER, PASSWORD);
     }
 
 
@@ -146,8 +151,9 @@ public class DBManager {
         Map<Integer, Money> map = new TreeMap<>(Collections.reverseOrder());
         String sql = "SELECT denomination, quantity FROM coin";
 
-        try (Connection conn = getConnection(); PreparedStatement pstmt = conn.prepareStatement(sql)) {
-            ResultSet rs = pstmt.executeQuery();
+        try (Connection conn = getConnection();
+             PreparedStatement pstmt = conn.prepareStatement(sql);
+             ResultSet rs = pstmt.executeQuery()) {
             while (rs.next()) {
                 int denom = rs.getInt("denomination");
                 int qty = rs.getInt("quantity");

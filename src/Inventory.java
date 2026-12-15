@@ -29,6 +29,9 @@ public class Inventory {
     }
 
     public void restock(int count) {
+        if (count <= 0) {
+            return;
+        }
         quantity += count;
         DBManager.updateInventoryQuantity(name, quantity); // DB 반영
     }
@@ -41,7 +44,7 @@ public class Inventory {
     }
 
     public boolean isOutOfStock() {
-        return quantity == 0;
+        return quantity <= 0;
     }
 
     public int getStockCount() {

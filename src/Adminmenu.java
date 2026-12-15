@@ -139,6 +139,9 @@ public class Adminmenu extends JFrame {
         try {
             int denom = Integer.parseInt(JOptionPane.showInputDialog("수금할 화폐 단위 입력 (10, 50, 100, 500, 1000):"));
             int quantity = Integer.parseInt(JOptionPane.showInputDialog("수금할 수량 입력:"));
+            if (quantity <= 0) {
+                throw new Exception("수금 수량은 1 이상이어야 합니다.");
+            }
 
             Money money = VendingMachine.getMoneyMap().get(denom);
             if (money == null) {
@@ -163,21 +166,19 @@ public class Adminmenu extends JFrame {
                     " - 수금: " + denom + "원 x " + quantity + "개";
             collectHistory.push(log);
 
-            // AES 암호화 + 소켓 전송
-            try {
-                String timestamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"));
-                String json = String.format("{\"type\":\"collect\",\"denomination\":%d,\"amount\":%d,\"time\":\"%s\"}", denom, quantity, timestamp);
-                String encrypted = AESUtil.encrypt(json);
-
-                try (Socket socket = new Socket("127.0.0.1", 9999);
-                     OutputStream out = socket.getOutputStream()) {
-                    out.write(encrypted.getBytes(StandardCharsets.UTF_8));
-                    out.flush();
-                    System.out.println("[✅] 수금 데이터 전송 완료: " + encrypted);
+            // AES-GCM 암호화 + 비동기 소켓 전송
+            final int sendDenom = denom;
+            final int sendQuantity = quantity;
+            new Thread(() -> {
+                try {
+                    String timestamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"));
+                    String json = String.format("{\"type\":\"collect\",\"denomination\":%d,\"amount\":%d,\"time\":\"%s\"}", sendDenom, sendQuantity, timestamp);
+                    String encrypted = AESUtil.encrypt(json);
+                    util.ClientSocketSender.sendData(encrypted);
+                } catch (Exception ex) {
+                    System.err.println("[ERR] 수금 전송 오류: " + ex.getMessage());
                 }
-            } catch (Exception ex) {
-                System.err.println("[❌] 수금 전송 오류: " + ex.getMessage());
-            }
+            }).start();
 
             JOptionPane.showMessageDialog(null, denom + "원 권 " + quantity + "개 수금 완료.");
             showMoneyStatus();
@@ -241,6 +242,10 @@ public class Adminmenu extends JFrame {
         String input = JOptionPane.showInputDialog("추가할 수량 입력:");
         try {
             int count = Integer.parseInt(input);
+            if (count <= 0) {
+                JOptionPane.showMessageDialog(null, "추가 수량은 1 이상이어야 합니다.");
+                return;
+            }
             VendingMachine.restockInventory(name, count);
             updateStockTable();
         } catch (Exception e) {
@@ -337,9 +342,7 @@ public class Adminmenu extends JFrame {
                 "GROUP BY s.inventory_id " +
                 "ORDER BY total_price DESC";
 
-        try (Connection conn = DriverManager.getConnection(
-                "jdbc:mysql://localhost:3306/vending_machine?serverTimezone=Asia/Seoul&useSSL=false",
-                "root", "REDACTED_PASSWORD");
+        try (Connection conn = DBManager.getConnection();
              PreparedStatement pstmt = conn.prepareStatement(sql);
              ResultSet rs = pstmt.executeQuery()) {
 
@@ -368,10 +371,7 @@ public class Adminmenu extends JFrame {
                 "GROUP BY i.beverage_name";
 
         try (
-                Connection conn = DriverManager.getConnection(
-                        "jdbc:mysql://localhost:3306/vending_machine?serverTimezone=Asia/Seoul&useSSL=false",
-                        "root", "REDACTED_PASSWORD"
-                );
+                Connection conn = DBManager.getConnection();
                 PreparedStatement pstmt = conn.prepareStatement(sql)
         ) {
             pstmt.setString(1, "%" + keyword + "%");  // 부분 검색
